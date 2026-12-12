@@ -111,12 +111,25 @@ year: "numeric",
 });
 };
 
+// Normalize dollar formatting without treating cents as extra whole dollars.
+const normalizeCurrencyInput = (raw) => {
+  const value = String(raw ?? "").trim().replace(/^\$\s*/, "").replace(/,/g, "");
+  return /^\d*(?:\.\d{0,2})?$/.test(value) ? value : null;
+};
+
 const parseCurrency = (raw) => {
-if (raw === "" || raw === null || raw === undefined) return null;
-const cleaned = String(raw).replace(/[^0-9.]/g, "");
-if (cleaned === "") return null;
-const n = parseFloat(cleaned);
-return isFinite(n) ? n : null;
+  const value = normalizeCurrencyInput(raw);
+  if (value === null || value === "" || value === ".") return null;
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount : null;
+};
+
+const formatCurrencyInput = (raw) => {
+  const value = normalizeCurrencyInput(raw);
+  if (value === null) return "";
+  const [whole, cents] = value.split(".");
+  const formatted = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return cents === undefined ? formatted : `${formatted}.${cents}`;
 };
 
 const parseInt0 = (raw) => {
@@ -666,21 +679,12 @@ Reset
                   <Label>Their Quote</Label>
                   <input
                     type="text"
-                    inputMode="numeric"
-                    value={
-                      c.quote === ""
-                        ? ""
-                        : new Intl.NumberFormat("en-US").format(
-                            parseCurrency(c.quote) ?? 0
-                          )
-                    }
-                    onChange={(e) =>
-                      updateCompetitor(
-                        i,
-                        "quote",
-                        e.target.value.replace(/[^0-9]/g, "")
-                      )
-                    }
+                    inputMode="decimal"
+                    value={formatCurrencyInput(c.quote)}
+                    onChange={(e) => {
+                      const next = normalizeCurrencyInput(e.target.value);
+                      if (next !== null) updateCompetitor(i, "quote", next);
+                    }}
                     placeholder="$"
                     className="w-full px-4 py-3 bg-white border rounded-md outline-none tabular"
                     style={{ borderColor: BRONZE_SOFT }}
@@ -1360,10 +1364,7 @@ style={{ borderColor: BRONZE_SOFT }}
 }
 
 function CurrencyInput({ label, value, onChange, placeholder = "0" }) {
-const display =
-value === "" || value === null
-? ""
-: new Intl.NumberFormat("en-US").format(parseCurrency(value) ?? 0);
+const display = formatCurrencyInput(value);
 return (
 <div>
 <Label>{label}</Label>
@@ -1376,11 +1377,12 @@ $
 </span>
 <input
 type="text"
-inputMode="numeric"
-value={display}
-onChange={(e) =>
-onChange(e.target.value.replace(/[^0-9]/g, ""))
-}
+inputMode="decimal"
+          value={display}
+          onChange={(e) => {
+            const next = normalizeCurrencyInput(e.target.value);
+            if (next !== null) onChange(next);
+          }}
 placeholder={placeholder}
 className="w-full pl-8 pr-4 py-3 bg-white border rounded-md outline-none text-lg tabular"
 style={{ borderColor: BRONZE_SOFT }}
